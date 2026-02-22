@@ -1,0 +1,11 @@
+---
+# Docker Compose role defaults
+docker_compose_version: "latest"
+docker_users:
+  - "{{ ansible_user }}"
+docker_compose_directory: "/opt/docker-compose"
+docker_daemon_config:
+  log-driver: "json-file"
+  log-opts:
+    max-size: "10m"
+    max-file: "3"

@@ -1,0 +1,72 @@
+---
+# Main playbook to deploy and configure infrastructure
+# Usage: ansible-playbook -i inventory/aws_dynamic_inventory.py deploy-infrastructure.yml
+
+- name: Deploy and Configure Infrastructure
+  hosts: all
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    # Override these in inventory or group_vars
+    nginx_server_name: "{{ ansible_default_ipv4.address }}"
+    nginx_enable_ssl: true
+    nginx_ssl_self_signed: true
+    
+    # Configure upstream servers based on instance roles
+    nginx_upstream_servers: |
+      {% set servers = [] %}
+      {% for host in groups['all'] %}
+        {% if hostvars[host].get('tag_role') == 'backend' %}
+          {% set _ = servers.append({'host': hostvars[host].private_ip, 'port': 8080, 'weight': 1}) %}
+        {% endif %}
+      {% endfor %}
+      {{ servers }}
+
+  pre_tasks:
+    - name: Display host information
+      debug:
+        msg:
+          - "Host: {{ inventory_hostname }}"
+          - "Private IP: {{ ansible_default_ipv4.address }}"
+          - "Public IP: {{ hostvars[inventory_hostname].public_ip | default('N/A') }}"
+          - "Role: {{ hostvars[inventory_hostname].get('tag_role', 'undefined') }}"
+          - "Environment: {{ hostvars[inventory_hostname].get('tag_environment', 'undefined') }}"
+
+    - name: Check connectivity
+      ping:
+
+  tasks:
+    - name: Include error-fixing role
+      include_role:
+        name: error-fixing
+      tags: ['fix', 'always']
+
+    - name: Include docker-compose role
+      include_role:
+        name: docker-compose
+      tags: ['docker']
+      when: hostvars[inventory_hostname].get('tag_role') in ['backend', 'frontend', 'worker']
+
+    - name: Include nginx-proxy role
+      include_role:
+        name: nginx-proxy
+      tags: ['nginx', 'proxy']
+      when: hostvars[inventory_hostname].get('tag_role') == 'proxy' or hostvars[inventory_hostname].get('tag_role') == 'frontend'
+
+  post_tasks:
+    - name: Display deployment summary
+      debug:
+        msg:
+          - "Deployment completed for {{ inventory_hostname }}"
+          - "Docker status: {{ ansible_facts.services['docker'].state if 'docker' in ansible_facts.services else 'Not installed' }}"
+          - "Nginx status: {{ ansible_facts.services['nginx'].state if 'nginx' in ansible_facts.services else 'Not installed' }}"
+
+    - name: Run system health check
+      command: /usr/local/bin/system-health-check.sh
+      register: health_check
+      changed_when: false
+
+    - name: Display health check results
+      debug:
+        msg: "{{ health_check.stdout_lines }}"

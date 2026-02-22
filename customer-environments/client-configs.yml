@@ -1,0 +1,177 @@
+---
+# Client-specific configuration parameters
+# This file contains configurations for different clients and environments
+
+# Example Client Configuration
+example_client:
+  production:
+    aws_region: "us-east-1"
+    vpc_cidr: "10.0.0.0/16"
+    instance_types:
+      web: "t3.small"
+      app: "t3.medium"
+      database: "t3.large"
+    scaling:
+      web_min: 2
+      web_max: 10
+      app_min: 2
+      app_max: 20
+      database_min: 1
+      database_max: 3
+    database:
+      engine: "postgresql"
+      version: "14"
+      storage_size: 500
+      backup_retention: 30
+      multi_az: true
+    security:
+      ssl_enabled: true
+      ssl_certificate_arn: "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+      waf_enabled: true
+    monitoring:
+      cloudwatch_enabled: true
+      detailed_monitoring: true
+      logs_retention: 30
+    tags:
+      Project: "E-commerce Platform"
+      Owner: "Infrastructure Team"
+      CostCenter: "Engineering"
+
+  staging:
+    aws_region: "us-east-1"
+    vpc_cidr: "10.1.0.0/16"
+    instance_types:
+      web: "t3.micro"
+      app: "t3.small"
+      database: "t3.small"
+    scaling:
+      web_min: 1
+      web_max: 2
+      app_min: 1
+      app_max: 2
+      database_min: 1
+      database_max: 1
+    database:
+      engine: "postgresql"
+      version: "14"
+      storage_size: 100
+      backup_retention: 7
+      multi_az: false
+    security:
+      ssl_enabled: true
+      ssl_self_signed: true
+      waf_enabled: false
+    monitoring:
+      cloudwatch_enabled: true
+      detailed_monitoring: false
+      logs_retention: 7
+    tags:
+      Project: "E-commerce Platform Staging"
+      Owner: "Infrastructure Team"
+      CostCenter: "Engineering"
+
+# Another Client Example
+enterprise_client:
+  production:
+    aws_region: "us-west-2"
+    vpc_cidr: "172.16.0.0/16"
+    instance_types:
+      web: "c5.large"
+      app: "c5.xlarge"
+      database: "r5.large"
+    scaling:
+      web_min: 3
+      web_max: 20
+      app_min: 3
+      app_max: 50
+      database_min: 2
+      database_max: 5
+    database:
+      engine: "postgresql"
+      version: "14"
+      storage_size: 1000
+      backup_retention: 90
+      multi_az: true
+    security:
+      ssl_enabled: true
+      ssl_certificate_arn: "arn:aws:acm:us-west-2:123456789012:certificate/87654321-4321-4321-4321-210987654321"
+      waf_enabled: true
+      vpc_endpoints: true
+    monitoring:
+      cloudwatch_enabled: true
+      detailed_monitoring: true
+      logs_retention: 90
+      xray_enabled: true
+    tags:
+      Project: "Enterprise Application"
+      Owner: "DevOps Team"
+      CostCenter: "IT Infrastructure"
+      Compliance: "SOC2"
+
+# Default configuration for new clients
+default_client:
+  production:
+    aws_region: "us-east-1"
+    vpc_cidr: "10.0.0.0/16"
+    instance_types:
+      web: "t3.micro"
+      app: "t3.micro"
+      database: "t3.small"
+    scaling:
+      web_min: 1
+      web_max: 5
+      app_min: 1
+      app_max: 5
+      database_min: 1
+      database_max: 2
+    database:
+      engine: "postgresql"
+      version: "14"
+      storage_size: 100
+      backup_retention: 14
+      multi_az: false
+    security:
+      ssl_enabled: true
+      ssl_self_signed: true
+      waf_enabled: false
+    monitoring:
+      cloudwatch_enabled: true
+      detailed_monitoring: false
+      logs_retention: 14
+    tags:
+      Project: "3-Tier Application"
+      Owner: "Infrastructure Team"
+      CostCenter: "Engineering"
+
+  staging:
+    aws_region: "us-east-1"
+    vpc_cidr: "10.1.0.0/16"
+    instance_types:
+      web: "t3.micro"
+      app: "t3.micro"
+      database: "t3.micro"
+    scaling:
+      web_min: 1
+      web_max: 2
+      app_min: 1
+      app_max: 2
+      database_min: 1
+      database_max: 1
+    database:
+      engine: "postgresql"
+      version: "14"
+      storage_size: 50
+      backup_retention: 7
+      multi_az: false
+    security:
+      ssl_enabled: true
+      ssl_self_signed: true
+      waf_enabled: false
+    monitoring:
+      cloudwatch_enabled: true
+      detailed_monitoring: false
+      logs_retention: 7
+    tags:
+      Project: "3-Tier Application Staging"
+      Owner: "Infrastructure Team"
+      CostCenter: "Engineering"

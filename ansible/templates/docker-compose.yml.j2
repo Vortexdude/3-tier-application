@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+{% for app in docker_compose_apps %}
+  {{ app.name }}:
+    image: {{ app.image }}
+    container_name: {{ app.name }}
+    restart: unless-stopped
+{% if app.ports is defined %}
+    ports:
+{% for port in app.ports %}
+      - "{{ port }}"
+{% endfor %}
+{% endif %}
+{% if app.environment is defined %}
+    environment:
+{% for env_var in app.environment %}
+      - {{ env_var }}
+{% endfor %}
+{% endif %}
+{% if app.volumes is defined %}
+    volumes:
+{% for volume in app.volumes %}
+      - {{ volume }}
+{% endfor %}
+{% endif %}
+{% if app.networks is defined %}
+    networks:
+{% for network in app.networks %}
+      - {{ network }}
+{% endfor %}
+{% endif %}
+
+{% endfor %}
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  app_data:
+    driver: local

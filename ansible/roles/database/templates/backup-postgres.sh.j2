@@ -1,0 +1,29 @@
+#!/bin/bash
+# PostgreSQL Backup Script
+
+set -euo pipefail
+
+# Variables
+DB_NAME="{{ db_name }}"
+DB_USER="{{ db_user }}"
+BACKUP_DIR="{{ db_backup_directory }}"
+DATE=$(date +%Y%m%d_%H%M%S)
+BACKUP_FILE="$BACKUP_DIR/${DB_NAME}_backup_$DATE.sql"
+RETENTION_DAYS={{ db_backup_retention_days }}
+
+# Create backup
+echo "Starting backup for database: $DB_NAME"
+pg_dump -h localhost -U "$DB_USER" -d "$DB_NAME" > "$BACKUP_FILE"
+
+# Compress backup
+gzip "$BACKUP_FILE"
+echo "Backup compressed: ${BACKUP_FILE}.gz"
+
+# Remove old backups
+find "$BACKUP_DIR" -name "${DB_NAME}_backup_*.sql.gz" -mtime +$RETENTION_DAYS -delete
+echo "Old backups removed (older than $RETENTION_DAYS days)"
+
+# Log backup
+echo "$(date): Database backup completed - ${BACKUP_FILE}.gz" >> "$BACKUP_DIR/backup.log"
+
+echo "Backup process completed successfully"

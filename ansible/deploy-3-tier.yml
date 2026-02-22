@@ -1,0 +1,186 @@
+---
+# 3-Tier Application Deployment Playbook
+# Web Tier: Nginx reverse proxy
+# App Tier: Docker containers
+# Database Tier: PostgreSQL
+
+- name: Deploy Web Tier (Nginx Reverse Proxy)
+  hosts: tag_role_web
+  become: yes
+  gather_facts: yes
+  serial: 1
+  
+  vars:
+    nginx_server_name: "{{ hostvars[inventory_hostname].public_ip | default(ansible_default_ipv4.address) }}"
+    nginx_enable_ssl: true
+    nginx_ssl_self_signed: true
+    nginx_upstream_servers: |
+      {% set servers = [] %}
+      {% for host in groups['tag_role_app'] %}
+        {% set _ = servers.append({'host': hostvars[host].private_ip, 'port': 8080, 'weight': 1}) %}
+      {% endfor %}
+      {{ servers }}
+
+  pre_tasks:
+    - name: Display web tier information
+      debug:
+        msg:
+          - "Web Tier: {{ inventory_hostname }}"
+          - "Public IP: {{ hostvars[inventory_hostname].public_ip | default('N/A') }}"
+          - "Private IP: {{ ansible_default_ipv4.address }}"
+          - "Upstream servers: {{ groups['tag_role_app'] | length }} app servers"
+
+  roles:
+    - role: error-fixing
+      tags: ['fix', 'always']
+    
+    - role: nginx-proxy
+      tags: ['nginx', 'web']
+      when: hostvars[inventory_hostname].get('tag_role') == 'web'
+
+  post_tasks:
+    - name: Test Nginx configuration
+      command: nginx -t
+      become: yes
+      changed_when: false
+
+    - name: Verify Nginx is running
+      systemd:
+        name: nginx
+        state: started
+      become: yes
+
+- name: Deploy Application Tier (Docker)
+  hosts: tag_role_app
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    docker_compose_apps:
+      - name: "webapp"
+        image: "nginx:alpine"
+        ports:
+          - "8080:80"
+        environment:
+          - "ENV={{ environment }}"
+          - "CLIENT={{ client_name }}"
+      - name: "api"
+        image: "python:3.9-alpine"
+        ports:
+          - "8081:8000"
+        environment:
+          - "DATABASE_URL=postgresql://{{ db_user }}:{{ db_password }}@{{ groups['tag_role_database'][0] }}:5432/{{ db_name }}"
+          - "ENV={{ environment }}"
+
+  pre_tasks:
+    - name: Display app tier information
+      debug:
+        msg:
+          - "App Tier: {{ inventory_hostname }}"
+          - "Private IP: {{ ansible_default_ipv4.address }}"
+          - "Database servers: {{ groups['tag_role_database'] }}"
+
+  roles:
+    - role: error-fixing
+      tags: ['fix', 'always']
+    
+    - role: docker-compose
+      tags: ['docker', 'app']
+
+  tasks:
+    - name: Create application directory
+      file:
+        path: /opt/app
+        state: directory
+        mode: '0755'
+      become: yes
+
+    - name: Create docker-compose.yml
+      template:
+        src: docker-compose.yml.j2
+        dest: /opt/app/docker-compose.yml
+        mode: '0644'
+      become: yes
+      notify: restart docker-compose
+
+    - name: Start Docker Compose services
+      docker_compose:
+        project_src: /opt/app
+        state: present
+      become: yes
+
+  post_tasks:
+    - name: Verify containers are running
+      command: docker ps
+      register: docker_containers
+      changed_when: false
+
+    - name: Display running containers
+      debug:
+        msg: "{{ docker_containers.stdout_lines }}"
+
+- name: Deploy Database Tier (PostgreSQL)
+  hosts: tag_role_database
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    db_name: "{{ db_name | default('application_db') }}"
+    db_user: "{{ db_user | default('app_user') }}"
+    db_password: "{{ db_password | default('secure_password') }}"
+    db_allowed_subnets:
+      - "{{ hostvars[groups['tag_role_app'][0]].ansible_default_ipv4.network }}/{{ hostvars[groups['tag_role_app'][0]].ansible_default_ipv4.netmask }}"
+      - "{{ hostvars[groups['tag_role_web'][0]].ansible_default_ipv4.network }}/{{ hostvars[groups['tag_role_web'][0]].ansible_default_ipv4.netmask }}"
+
+  pre_tasks:
+    - name: Display database tier information
+      debug:
+        msg:
+          - "Database Tier: {{ inventory_hostname }}"
+          - "Private IP: {{ ansible_default_ipv4.address }}"
+          - "Allowed subnets: {{ db_allowed_subnets }}"
+
+  roles:
+    - role: error-fixing
+      tags: ['fix', 'always']
+    
+    - role: database
+      tags: ['database', 'db']
+
+  post_tasks:
+    - name: Run database health check
+      command: /usr/local/bin/db-health-check.sh
+      register: db_health
+      changed_when: false
+
+    - name: Display database health
+      debug:
+        msg: "{{ db_health.stdout_lines }}"
+
+- name: Final Health Checks
+  hosts: all
+  gather_facts: no
+  tasks:
+    - name: Ping all hosts
+      ping:
+
+    - name: Run system health check
+      command: /usr/local/bin/system-health-check.sh
+      register: system_health
+      changed_when: false
+
+    - name: Display system health
+      debug:
+        msg: "{{ system_health.stdout_lines }}"
+
+    - name: Generate deployment summary
+      debug:
+        msg:
+          - "=== Deployment Summary ==="
+          - "Client: {{ client_name }}"
+          - "Environment: {{ environment }}"
+          - "Web Tier: {{ groups['tag_role_web'] | length }} servers"
+          - "App Tier: {{ groups['tag_role_app'] | length }} servers"
+          - "Database Tier: {{ groups['tag_role_database'] | length }} servers"
+          - "Deployment completed successfully!"
+          - "========================"

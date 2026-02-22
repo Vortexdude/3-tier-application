@@ -1,0 +1,163 @@
+---
+- name: Update apt package cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  become: yes
+
+- name: Install PostgreSQL and required packages
+  apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+      - python3-psycopg2
+      - python3-pip
+    state: present
+  become: yes
+
+- name: Ensure PostgreSQL service is running and enabled
+  systemd:
+    name: postgresql
+    state: started
+    enabled: yes
+  become: yes
+
+- name: Create application database
+  postgresql_db:
+    name: "{{ db_name }}"
+    state: present
+  become_user: postgres
+  when: db_create_database | bool
+
+- name: Create database user
+  postgresql_user:
+    db: "{{ db_name }}"
+    name: "{{ db_user }}"
+    password: "{{ db_password }}"
+    priv: "ALL"
+    state: present
+  become_user: postgres
+  when: db_create_user | bool
+
+- name: Configure PostgreSQL for remote connections
+  lineinfile:
+    path: /etc/postgresql/{{ postgres_version }}/main/postgresql.conf
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = '*'"
+    state: present
+  become: yes
+  notify: restart postgresql
+  when: db_allow_remote_connections | bool
+
+- name: Configure PostgreSQL authentication
+  template:
+    src: pg_hba.conf.j2
+    dest: /etc/postgresql/{{ postgres_version }}/main/pg_hba.conf
+    backup: yes
+  become: yes
+  notify: restart postgresql
+  when: db_allow_remote_connections | bool
+
+- name: Create PostgreSQL data directory (if custom path)
+  file:
+    path: "{{ db_data_directory }}"
+    state: directory
+    mode: '0700'
+    owner: postgres
+    group: postgres
+  become: yes
+  when: db_data_directory != "/var/lib/postgresql/{{ postgres_version }}/main"
+
+- name: Configure PostgreSQL performance settings
+  template:
+    src: postgresql-performance.conf.j2
+    dest: /etc/postgresql/{{ postgres_version }}/main/conf.d/99-performance.conf
+  become: yes
+  notify: restart postgresql
+  when: db_tune_performance | bool
+
+- name: Setup PostgreSQL backup script
+  template:
+    src: backup-postgres.sh.j2
+    dest: /usr/local/bin/backup-postgres.sh
+    mode: '0755'
+  become: yes
+  when: db_enable_backups | bool
+
+- name: Setup PostgreSQL backup cron job
+  cron:
+    name: "PostgreSQL backup"
+    job: "/usr/local/bin/backup-postgres.sh"
+    minute: "{{ db_backup_minute }}"
+    hour: "{{ db_backup_hour }}"
+    user: postgres
+  become: yes
+  when: db_enable_backups | bool
+
+- name: Create backup directory
+  file:
+    path: "{{ db_backup_directory }}"
+    state: directory
+    mode: '0755'
+    owner: postgres
+    group: postgres
+  become: yes
+  when: db_enable_backups | bool
+
+- name: Configure PostgreSQL logging
+  lineinfile:
+    path: /etc/postgresql/{{ postgres_version }}/main/postgresql.conf
+    regexp: "^#?log_{{ item.key }}"
+    line: "log_{{ item.key }} = {{ item.value }}"
+    state: present
+  become: yes
+  notify: restart postgresql
+  loop:
+    - { key: "destination", value: "'stderr'" }
+    - { key: "collection", value: "on" }
+    - { key: "directory", value: "'log'" }
+    - { key: "filename", value: "'postgresql-%Y-%m-%d_%H%M%S.log'" }
+    - { key: "rotation_age", value: "'1d'" }
+    - { key: "rotation_size", value: "'100MB'" }
+  when: db_enable_logging | bool
+
+- name: Setup log directory
+  file:
+    path: /var/log/postgresql
+    state: directory
+    mode: '0755'
+    owner: postgres
+    group: postgres
+  become: yes
+  when: db_enable_logging | bool
+
+- name: Install PostgreSQL monitoring tools
+  apt:
+    name:
+      - pgtop
+      - pg_activity
+    state: present
+  become: yes
+  when: db_enable_monitoring | bool
+
+- name: Create database health check script
+  template:
+    src: db-health-check.sh.j2
+    dest: /usr/local/bin/db-health-check.sh
+    mode: '0755'
+  become: yes
+
+- name: Test database connectivity
+  postgresql_query:
+    db: "{{ db_name }}"
+    login_user: "{{ db_user }}"
+    login_password: "{{ db_password }}"
+    query: "SELECT version();"
+  become_user: postgres
+  register: db_version
+  changed_when: false
+  ignore_errors: yes
+
+- name: Display PostgreSQL version
+  debug:
+    msg: "PostgreSQL version: {{ db_version.query_result[0].version if db_version.query_result is defined else 'Connection failed' }}"

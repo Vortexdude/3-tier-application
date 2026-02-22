@@ -1,0 +1,42 @@
+---
+# Global variables for all groups
+
+# Client and Environment
+client_name: "{{ client_name | default('example-client') }}"
+environment: "{{ environment | default('staging') }}"
+
+# Database Configuration
+db_name: "{{ db_name | default('application_db') }}"
+db_user: "{{ db_user | default('app_user') }}"
+db_password: "{{ db_password | default('secure_password_change_me') }}"
+
+# Docker Configuration
+docker_compose_directory: "/opt/app"
+
+# Nginx Configuration
+nginx_rate_limit_api: "10"
+nginx_security_headers: true
+nginx_enable_rate_limiting: true
+
+# Application Configuration
+app_port: 8080
+api_port: 8081
+
+# Security
+ssh_key_file: "{{ ansible_user_dir }}/.ssh/id_rsa"
+
+# Monitoring
+enable_monitoring: true
+enable_logging: true
+
+# Backup Configuration
+backup_retention_days: 7
+enable_backups: true
+
+# Timezone
+timezone: "UTC"
+
+# Package versions
+python_version: "3.9"
+docker_version: "latest"
+nginx_version: "stable"

@@ -1,0 +1,151 @@
+---
+- name: Fix common system issues
+  block:
+    - name: Update all packages
+      apt:
+        upgrade: dist
+        update_cache: yes
+        cache_valid_time: 3600
+      become: yes
+
+    - name: Fix broken packages
+      command: apt-get -f install -y
+      become: yes
+      ignore_errors: yes
+
+    - name: Clean apt cache
+      command: apt-get clean
+      become: yes
+
+    - name: Remove orphaned packages
+      command: apt-get autoremove -y
+      become: yes
+
+- name: Fix DNS resolution issues
+  block:
+    - name: Ensure resolvconf is installed
+      apt:
+        name: resolvconf
+        state: present
+      become: yes
+
+    - name: Configure DNS servers
+      copy:
+        dest: /etc/resolvconf/resolv.conf.d/head
+        content: |
+          nameserver 8.8.8.8
+          nameserver 8.8.4.4
+          nameserver 1.1.1.1
+        mode: '0644'
+      become: yes
+      notify: restart resolvconf
+
+    - name: Update resolv.conf
+      command: resolvconf -u
+      become: yes
+
+- name: Fix filesystem permissions
+  block:
+    - name: Ensure /tmp has correct permissions
+      file:
+        path: /tmp
+        mode: '1777'
+        state: directory
+      become: yes
+
+    - name: Ensure /var/log has correct permissions
+      file:
+        path: /var/log
+        mode: '0755'
+        state: directory
+        recurse: no
+      become: yes
+
+    - name: Fix common log file permissions
+      file:
+        path: "{{ item }}"
+        mode: '0644'
+        state: file
+      become: yes
+      loop:
+        - /var/log/syslog
+        - /var/log/auth.log
+      ignore_errors: yes
+
+- name: Fix SSH configuration issues
+  block:
+    - name: Ensure SSH service is running
+      systemd:
+        name: ssh
+        state: started
+        enabled: yes
+      become: yes
+
+    - name: Fix SSH permissions
+      file:
+        path: "{{ ansible_user_dir }}/.ssh"
+        mode: '0700'
+        state: directory
+        recurse: no
+
+    - name: Fix authorized_keys permissions
+      file:
+        path: "{{ ansible_user_dir }}/.ssh/authorized_keys"
+        mode: '0600'
+        state: file
+      ignore_errors: yes
+
+- name: Fix Docker common issues
+  block:
+    - name: Remove conflicting Docker packages
+      apt:
+        name:
+          - docker
+          - docker-engine
+          - docker.io
+          - containerd
+          - runc
+        state: absent
+      become: yes
+      ignore_errors: yes
+
+    - name: Clean Docker resources
+      command: docker system prune -af
+      ignore_errors: yes
+      when: docker_check.rc == 0
+
+    - name: Check if Docker is installed
+      command: docker --version
+      register: docker_check
+      ignore_errors: yes
+      changed_when: false
+
+- name: Fix network issues
+  block:
+    - name: Ensure network interfaces are up
+      command: ip link set up dev lo
+      become: yes
+      ignore_errors: yes
+
+    - name: Restart networking service
+      systemd:
+        name: systemd-networkd
+        state: restarted
+      become: yes
+      ignore_errors: yes
+
+- name: Create system health check script
+  copy:
+    dest: /usr/local/bin/system-health-check.sh
+    content: |
+      #!/bin/bash
+      echo "=== System Health Check ==="
+      echo "Uptime: $(uptime)"
+      echo "Memory usage: $(free -h)"
+      echo "Disk usage: $(df -h /)"
+      echo "Docker status: $(systemctl is-active docker 2>/dev/null || echo 'Not installed')"
+      echo "SSH status: $(systemctl is-active ssh)"
+      echo "DNS resolution: $(nslookup google.com >/dev/null 2>&1 && echo 'OK' || echo 'FAILED')"
+      echo "=========================="
+    mode: '0755'
+  become: yes

@@ -1,0 +1,24 @@
+---
+# Nginx reverse proxy role defaults
+nginx_server_name: "localhost"
+nginx_enable_ssl: true
+nginx_ssl_self_signed: true
+nginx_rate_limit_api: "10"
+
+# Upstream backend servers configuration
+nginx_upstream_servers:
+  - host: "127.0.0.1"
+    port: 8080
+    weight: 1
+  - host: "127.0.0.1"
+    port: 8081
+    weight: 1
+    backup: true
+
+# SSL certificate paths (if not using self-signed)
+nginx_ssl_certificate_path: ""
+nginx_ssl_certificate_key_path: ""
+
+# Security settings
+nginx_security_headers: true
+nginx_enable_rate_limiting: true

@@ -1,0 +1,42 @@
+---
+# PostgreSQL database role defaults
+db_name: "application_db"
+db_user: "app_user"
+db_password: "secure_password_change_me"
+db_create_database: true
+db_create_user: true
+db_allow_remote_connections: true
+db_allowed_subnets:
+  - "10.0.1.0"  # Web tier subnet
+  - "10.0.2.0"  # App tier subnet
+db_admin_subnet: "10.0.0.0"  # Admin access subnet
+db_allow_admin_remote: false
+
+# PostgreSQL version
+postgres_version: "14"
+
+# Performance tuning (adjust based on instance size)
+db_shared_buffers: "256MB"
+db_effective_cache_size: "1GB"
+db_work_mem: "4MB"
+db_maintenance_work_mem: "64MB"
+db_max_connections: "100"
+
+# Backup configuration
+db_enable_backups: true
+db_backup_directory: "/var/backups/postgresql"
+db_backup_minute: "0"
+db_backup_hour: "2"
+db_backup_retention_days: 7
+
+# Logging configuration
+db_enable_logging: true
+
+# Monitoring
+db_enable_monitoring: true
+
+# Performance tuning
+db_tune_performance: true
+
+# Data directory (default is standard PostgreSQL location)
+db_data_directory: "/var/lib/postgresql/{{ postgres_version }}/main"

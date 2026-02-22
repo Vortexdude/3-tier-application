@@ -1,0 +1,61 @@
+#!/bin/bash
+# Database Health Check Script
+
+set -euo pipefail
+
+DB_NAME="{{ db_name }}"
+DB_USER="{{ db_user }}"
+DB_HOST="localhost"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+echo "=== PostgreSQL Health Check ==="
+
+# Check if PostgreSQL service is running
+if systemctl is-active --quiet postgresql; then
+    echo -e "${GREEN}✓ PostgreSQL service is running${NC}"
+else
+    echo -e "${RED}✗ PostgreSQL service is not running${NC}"
+    exit 1
+fi
+
+# Check database connectivity
+if pg_isready -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
+    echo -e "${GREEN}✓ Database is accepting connections${NC}"
+else
+    echo -e "${RED}✗ Database is not accepting connections${NC}"
+    exit 1
+fi
+
+# Check database size
+DB_SIZE=$(psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT pg_size_pretty(pg_database_size('$DB_NAME'));" | xargs)
+echo -e "${GREEN}✓ Database size: $DB_SIZE${NC}"
+
+# Check active connections
+ACTIVE_CONNECTIONS=$(psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT count(*) FROM pg_stat_activity WHERE state = 'active';" | xargs)
+echo -e "${GREEN}✓ Active connections: $ACTIVE_CONNECTIONS${NC}"
+
+# Check last backup (if backup is enabled)
+{% if db_enable_backups %}
+BACKUP_DIR="{{ db_backup_directory }}"
+if [ -f "$BACKUP_DIR/backup.log" ]; then
+    LAST_BACKUP=$(tail -1 "$BACKUP_DIR/backup.log" | cut -d' ' -f1-2)
+    echo -e "${GREEN}✓ Last backup: $LAST_BACKUP${NC}"
+else
+    echo -e "${YELLOW}⚠ No backup log found${NC}"
+fi
+{% endif %}
+
+# Check disk space
+DISK_USAGE=$(df /var/lib/postgresql | awk 'NR==2 {print $5}' | sed 's/%//')
+if [ "$DISK_USAGE" -gt 80 ]; then
+    echo -e "${RED}✗ Disk usage critical: ${DISK_USAGE}%${NC}"
+else
+    echo -e "${GREEN}✓ Disk usage: ${DISK_USAGE}%${NC}"
+fi
+
+echo "=== Health Check Complete ==="

@@ -1,0 +1,131 @@
+---
+- name: Update apt package cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  become: yes
+
+- name: Install Nginx
+  apt:
+    name: nginx
+    state: present
+  become: yes
+
+- name: Ensure Nginx service is running and enabled
+  systemd:
+    name: nginx
+    state: started
+    enabled: yes
+  become: yes
+
+- name: Create Nginx configuration directory
+  file:
+    path: /etc/nginx/sites-available
+    state: directory
+    mode: '0755'
+  become: yes
+
+- name: Create Nginx sites-enabled directory
+  file:
+    path: /etc/nginx/sites-enabled
+    state: directory
+    mode: '0755'
+  become: yes
+
+- name: Remove default Nginx configuration
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  become: yes
+
+- name: Create main Nginx configuration
+  template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    backup: yes
+  become: yes
+  notify: restart nginx
+
+- name: Create reverse proxy configuration
+  template:
+    src: reverse-proxy.conf.j2
+    dest: /etc/nginx/sites-available/reverse-proxy.conf
+  become: yes
+  notify: restart nginx
+
+- name: Enable reverse proxy site
+  file:
+    src: /etc/nginx/sites-available/reverse-proxy.conf
+    dest: /etc/nginx/sites-enabled/reverse-proxy.conf
+    state: link
+  become: yes
+  notify: restart nginx
+
+- name: Create SSL directory
+  file:
+    path: /etc/nginx/ssl
+    state: directory
+    mode: '0755'
+  become: yes
+
+- name: Generate self-signed SSL certificate (if no certificate provided)
+  command: |
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+      -keyout /etc/nginx/ssl/nginx-selfsigned.key \
+      -out /etc/nginx/ssl/nginx-selfsigned.crt \
+      -subj "/C=US/ST=State/L=City/O=Organization/CN={{ nginx_server_name }}"
+  args:
+    creates: /etc/nginx/ssl/nginx-selfsigned.crt
+  become: yes
+  when: nginx_ssl_self_signed | bool
+
+- name: Create DH parameters for better SSL security
+  command: openssl dhparam -out /etc/nginx/ssl/dhparam.pem 2048
+  args:
+    creates: /etc/nginx/ssl/dhparam.pem
+  become: yes
+  when: nginx_ssl_self_signed | bool
+
+- name: Create SSL configuration snippet
+  template:
+    src: ssl-params.conf.j2
+    dest: /etc/nginx/snippets/ssl-params.conf
+  become: yes
+  notify: restart nginx
+  when: nginx_enable_ssl | bool
+
+- name: Test Nginx configuration
+  command: nginx -t
+  become: yes
+  changed_when: false
+
+- name: Ensure firewall allows HTTP/HTTPS traffic
+  ufw:
+    rule: allow
+    name: "{{ item }}"
+    state: enabled
+  become: yes
+  loop:
+    - 'Nginx Full'
+  ignore_errors: yes
+
+- name: Create log rotation for Nginx
+  copy:
+    dest: /etc/logrotate.d/nginx-custom
+    content: |
+      /var/log/nginx/*.log {
+          daily
+          missingok
+          rotate 52
+          compress
+          delaycompress
+          notifempty
+          create 644 www-data adm
+          sharedscripts
+          postrotate
+              if [ -f /var/run/nginx.pid ]; then
+                  kill -USR1 `cat /var/run/nginx.pid`
+              fi
+          endscript
+      }
+  become: yes

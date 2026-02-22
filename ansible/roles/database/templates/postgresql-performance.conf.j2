@@ -1,0 +1,32 @@
+# PostgreSQL Performance Tuning Configuration
+
+# Memory Configuration
+shared_buffers = {{ db_shared_buffers }}          # 25% of RAM
+effective_cache_size = {{ db_effective_cache_size }}  # 75% of RAM
+work_mem = {{ db_work_mem }}                      # Per connection
+maintenance_work_mem = {{ db_maintenance_work_mem }}
+
+# Connection Configuration
+max_connections = {{ db_max_connections }}
+shared_preload_libraries = 'pg_stat_statements'
+
+# Checkpoint Configuration
+checkpoint_completion_target = 0.9
+wal_buffers = 16MB
+default_statistics_target = 100
+
+# Query Performance
+random_page_cost = 1.1
+effective_io_concurrency = 200
+
+# Logging
+log_min_duration_statement = 1000
+log_checkpoints = on
+log_connections = on
+log_disconnections = on
+log_lock_waits = on
+
+# Autovacuum
+autovacuum = on
+autovacuum_max_workers = 3
+autovacuum_naptime = 1min
